@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Babylon SO-101</title>
+<style>
+  :root { --bg:#ffffff; --fg:#222222; --btn:#e9e9e9; --btn-fg:#222222; --accent:#3fa34d; --track:#c4e6c9; --scene:#ffffff; }
+  [data-theme="dark"] { --bg:#1d2023; --fg:#eeeeee; --btn:#34383c; --btn-fg:#eeeeee; --accent:#4cc15c; --track:#355a3b; --scene:#1d2023; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--fg); font-family:system-ui, -apple-system, "Segoe UI", sans-serif; display:flex; }
+  #panel { width:290px; flex:none; padding:20px 24px; overflow:auto; }
+  #view { position:relative; flex:1; min-width:0; }
+  canvas { width:100%; height:100%; display:block; outline:none; touch-action:none; }
+  #status { position:absolute; top:20px; right:24px; font-style:italic; }
+  .row { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:38px 0 26px; }
+  button { background:var(--btn); color:var(--btn-fg); border:0; border-radius:4px; padding:10px 8px; font:inherit; font-size:13px; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  button:active { transform:translateY(1px); }
+  .switch { position:relative; width:38px; height:20px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:#bdbdbd; border-radius:20px; transition:.15s; cursor:pointer; }
+  .switch span::before { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.4); }
+  .switch input:checked + span { background:var(--accent); }
+  .switch input:checked + span::before { transform:translateX(18px); }
+  .slider { margin-bottom:16px; }
+  .slider label { display:flex; justify-content:space-between; font-size:14px; margin-bottom:2px; }
+  .slider output { font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  @media (max-width: 720px) {
+    body { flex-direction:column-reverse; }
+    #panel { width:100%; max-height:48vh; }
+    #view { flex:1; min-height:40vh; }
+    .btns { margin:18px 0; }
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div class="row"><label class="switch"><input type="checkbox" id="dark"><span></span></label><span>Dark mode</span></div>
+  <div class="btns">
+    <button data-pose="1">POSE 1</button><button data-pose="2">POSE 2</button>
+    <button data-pose="3">POSE 3</button><button data-pose="0">RESET</button>
+  </div>
+  <div class="row"><span>Open gripper</span><label class="switch"><input type="checkbox" id="claw"><span></span></label></div>
+  <div id="sliders"></div>
+</div>
+<div id="view"><canvas id="c"></canvas><div id="status">Loading...</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.30.0/babylonjs.loaders.min.js"></script>
+<script src="robot.js"></script>
+<script>
+"use strict";
+// ---- quaternion helpers (Hamilton, column-vector convention; URDF rpy = Rz(yaw) * Ry(pitch) * Rx(roll)) ----
+const qmul = (a, b) => ({
+  w: a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z, x: a.w*b.x + a.x*b.w + a.y*b.z - a.z*b.y,
+  y: a.w*b.y - a.x*b.z + a.y*b.w + a.z*b.x, z: a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w });
+const qaxis = (ax, ang) => { const n = Math.hypot(...ax), s = Math.sin(ang/2)/n; return { w: Math.cos(ang/2), x: ax[0]*s, y: ax[1]*s, z: ax[2]*s }; };
+const rpyQ = ([r, p, y]) => qmul(qaxis([0,0,1], y), qmul(qaxis([0,1,0], p), qaxis([1,0,0], r)));
+const toBQ = q => new BABYLON.Quaternion(q.x, q.y, q.z, q.w);
+const DEG = Math.PI / 180;
+
+// ---- scene ----
+const canvas = document.getElementById("c");
+const engine = new BABYLON.Engine(canvas, true);
+const scene = new BABYLON.Scene(engine);
+scene.useRightHandedSystem = true;
+const camera = new BABYLON.ArcRotateCamera("cam", 0.9, 1.15, 0.75, new BABYLON.Vector3(0.1, 0.15, 0), scene);
+camera.attachControl(canvas, true);
+camera.lowerRadiusLimit = 0.25; camera.upperRadiusLimit = 2.5; camera.wheelPrecision = 400; camera.minZ = 0.01;
+new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2, 1, 0.3), scene).intensity = 0.9;
+const sun = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.5, -1, -0.6), scene); sun.intensity = 0.7;
+
+const world = new BABYLON.TransformNode("world", scene);   // URDF is Z-up; Babylon scene is Y-up
+world.rotationQuaternion = toBQ(qaxis([1, 0, 0], -Math.PI / 2));
+const mat = (name, hex) => { const m = new BABYLON.StandardMaterial(name, scene); m.diffuseColor = BABYLON.Color3.FromHexString(hex); m.specularColor = new BABYLON.Color3(.25, .25, .25); m.backFaceCulling = false; return m; };
+const MAT = { body: mat("body", "#f2f2f2"), motor: mat("motor", "#3a3d40"), jaw: mat("jaw", "#3fa34d") };
+
+const linkNode = {}, jointRot = {};
+for (const name of Object.keys(ROBOT.links)) linkNode[name] = new BABYLON.TransformNode(name, scene);
+linkNode["base_link"].parent = world;
+for (const j of ROBOT.joints) {
+  const origin = new BABYLON.TransformNode(j.name + "_origin", scene);
+  origin.parent = linkNode[j.parent];
+  origin.position = new BABYLON.Vector3(...j.xyz);
+  origin.rotationQuaternion = toBQ(rpyQ(j.rpy));
+  const rot = new BABYLON.TransformNode(j.name, scene);
+  rot.parent = origin; rot.rotationQuaternion = toBQ(qaxis(j.axis, 0));
+  linkNode[j.child].parent = rot;
+  jointRot[j.name] = { node: rot, axis: j.axis };
+}
+
+// ---- load the STL files ----
+const loads = [];
+for (const [link, visuals] of Object.entries(ROBOT.links)) {
+  for (const v of visuals) {
+    loads.push(BABYLON.SceneLoader.ImportMeshAsync("", "assets/", v.mesh, scene).then(res => {
+      const holder = new BABYLON.TransformNode(link + "_" + v.mesh, scene);
+      holder.parent = linkNode[link];
+      holder.position = new BABYLON.Vector3(...v.xyz);
+      holder.rotationQuaternion = toBQ(rpyQ(v.rpy));
+      const kind = v.mesh.includes("sts3215") ? "motor" : (v.mesh.includes("moving_jaw") ? "jaw" : "body");
+      for (const m of res.meshes) { m.parent = holder; m.material = MAT[kind]; }
+    }));
+  }
+}
+
+// ---- UI ----
+const LABEL = { shoulder_pan: "Shoulder pan", shoulder_lift: "Shoulder lift", elbow_flex: "Elbow flex", wrist_flex: "Wrist flex", wrist_roll: "Wrist roll", gripper: "Gripper" };
+const names = ROBOT.joints.map(j => j.name).reverse();       // URDF lists tip -> base; UI and POSES go base -> tip
+const cur = Object.fromEntries(names.map(n => [n, 0]));      // current angle, deg
+let goal = { ...cur }, status = document.getElementById("status");
+const sliders = {};
+for (const j of names.map(n => ROBOT.joints.find(x => x.name === n))) {
+  const lo = Math.ceil(j.lower / DEG), hi = Math.floor(j.upper / DEG);
+  const div = document.createElement("div"); div.className = "slider";
+  div.innerHTML = `<label><span>${LABEL[j.name]}</span><output>0</output></label><input type="range" min="${lo}" max="${hi}" value="0" step="1">`;
+  const input = div.querySelector("input"), out = div.querySelector("output");
+  input.addEventListener("input", () => { goal[j.name] = cur[j.name] = +input.value; out.textContent = input.value; apply(j.name); });
+  document.getElementById("sliders").appendChild(div);
+  sliders[j.name] = { input, out };
+}
+function apply(n) { const jr = jointRot[n]; jr.node.rotationQuaternion = toBQ(qaxis(jr.axis, cur[n] * DEG)); }
+function show(n) { sliders[n].input.value = Math.round(cur[n]); sliders[n].out.textContent = Math.round(cur[n]); }
+
+// degrees: pan, lift, elbow, wrist flex, wrist roll, gripper
+const POSES = { 0: [0, 0, 0, 0, 0, 0], 1: [0, -100, 97, 65, 0, 0], 2: [0, -25, 35, 0, 0, 40], 3: [-40, -30, 50, 20, 0, 60] };
+function setPose(i) { names.forEach((n, k) => { goal[n] = Math.max(+sliders[n].input.min, Math.min(+sliders[n].input.max, POSES[i][k])); }); }
+document.querySelectorAll("[data-pose]").forEach(b => b.addEventListener("click", () => setPose(+b.dataset.pose)));
+document.getElementById("claw").addEventListener("change", e => { goal.gripper = e.target.checked ? 50 : 0; });
+document.getElementById("dark").addEventListener("change", e => {
+  document.documentElement.dataset.theme = e.target.checked ? "dark" : "light";
+  scene.clearColor = BABYLON.Color4.FromHexString(e.target.checked ? "#1d2023ff" : "#ffffffff");
+});
+scene.clearColor = BABYLON.Color4.FromHexString("#ffffffff");
+
+scene.onBeforeRenderObservable.add(() => {              // ease toward the goal
+  for (const n of names) {
+    const d = goal[n] - cur[n];
+    if (Math.abs(d) > 0.05) { cur[n] += d * 0.15; apply(n); show(n); }
+  }
+});
+Promise.all(loads).then(() => {
+  status.textContent = "Ready";
+  const p = new URLSearchParams(location.search).get("pose");   // ?pose=1..3 for quick checks
+  if (p !== null) { setPose(+p); names.forEach(n => { cur[n] = goal[n]; apply(n); show(n); }); }
+  window.__ready = true;
+  if (new URLSearchParams(location.search).has('dump')) {   // debug: gripper_link position in the URDF frame
+    scene.render(); const q = linkNode['gripper_link'].getAbsolutePosition(), d = document.createElement('pre'); d.id = 'dump';
+    d.textContent = JSON.stringify([q.x, -q.z, q.y]); document.body.appendChild(d);
+  }
+}).catch(e => { status.textContent = "Error: " + e; });
+engine.runRenderLoop(() => scene.render());
+addEventListener("resize", () => engine.resize());
+</script>
+</body>
+</html>
