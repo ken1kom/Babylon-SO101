@@ -48,6 +48,16 @@
     .btns { margin:18px 0; }
     #nav { top:6px; right:4px; transform:scale(.6); transform-origin:top right; }   /* smaller view cube on phones */
   }
+  /* phone held sideways: controls on the left, robot on the right (same as desktop), compact panel */
+  @media (max-height: 520px) and (orientation: landscape) {
+    body { flex-direction:row; }
+    #panel { width:min(300px, 40vw); max-height:none; height:100vh; padding:10px 14px; }
+    #view { flex:1; min-width:0; min-height:0; }
+    .btns { margin:12px 0; gap:6px; }
+    .slider { margin-bottom:6px; }
+    .row { margin-bottom:10px; }
+    #nav { top:6px; right:4px; transform:scale(.6); transform-origin:top right; }
+  }
 </style>
 </head>
 <body>
