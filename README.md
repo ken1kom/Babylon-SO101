@@ -4,7 +4,8 @@ A Babylon.js page that shows the SO-101 follower arm in 3D and moves it with sli
 
 - Left: dark-mode switch (dark by default), POSE 1 / 2 / 3 / RESET, gripper switch, one slider per joint (degrees, limits from the URDF).
 - Right: the arm. Drag to rotate, wheel to zoom.
-- `?pose=1..3` in the URL starts in a pose. `?dump` writes the gripper_link position (URDF frame) into the page for checks.
+- RESET returns the pose and the camera view. Dark mode is the default.
+- Checks via the URL: `?pose=0..3`, `?g=deg` (gripper), `?cam=alpha,beta,radius,tx,ty,tz`, `?click=0..3` (press a button), `?dump` (writes gripper_link position and camera into the page).
 
 ## Files
 
