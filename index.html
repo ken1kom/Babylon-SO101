@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Babylon SO-101</title>
 <style>
-  :root { --bg:#ffffff; --fg:#222222; --btn:#e9e9e9; --btn-fg:#222222; --accent:#3fa34d; --track:#c4e6c9; --scene:#ffffff; }
-  [data-theme="dark"] { --bg:#1d2023; --fg:#eeeeee; --btn:#34383c; --btn-fg:#eeeeee; --accent:#4cc15c; --track:#355a3b; --scene:#1d2023; }
+  :root { --bg:#ffffff; --fg:#222222; --panel:#d9d9d9; --btn:#f4f4f4; --btn-fg:#222222; --accent:#3fa34d; --track:#c4e6c9; --scene:#ffffff; }
+  [data-theme="dark"] { --bg:#1d2023; --fg:#eeeeee; --panel:#33373b; --btn:#4a4f55; --btn-fg:#eeeeee; --accent:#4cc15c; --track:#355a3b; --scene:#1d2023; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; }
   body { background:var(--bg); color:var(--fg); font-family:system-ui, -apple-system, "Segoe UI", sans-serif; display:flex; }
-  #panel { width:290px; flex:none; padding:20px 24px; overflow:auto; }
+  #panel { width:290px; flex:none; padding:20px 24px; overflow:auto; background:var(--panel); }
   #view { position:relative; flex:1; min-width:0; }
   canvas { width:100%; height:100%; display:block; outline:none; touch-action:none; }
   #status { position:absolute; top:20px; right:24px; font-style:italic; }
   .row { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
-  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:38px 0 26px; }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:24px 0 18px; }
   button { background:var(--btn); color:var(--btn-fg); border:0; border-radius:4px; padding:10px 8px; font:inherit; font-size:13px; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.3); }
   button:active { transform:translateY(1px); }
   .switch { position:relative; width:38px; height:20px; flex:none; }
@@ -24,9 +24,9 @@
   .switch span::before { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.4); }
   .switch input:checked + span { background:var(--accent); }
   .switch input:checked + span::before { transform:translateX(18px); }
-  .slider { margin-bottom:16px; }
-  .slider label { display:flex; justify-content:space-between; font-size:14px; margin-bottom:2px; }
-  .slider output { font-variant-numeric:tabular-nums; }
+  .slider { margin-bottom:10px; }
+  .slider label { display:block; font-size:14px; margin-bottom:2px; }
+  .slider output { display:block; text-align:center; font-size:13px; font-variant-numeric:tabular-nums; }
   input[type=range] { width:100%; accent-color:var(--accent); }
   @media (max-width: 720px) {
     body { flex-direction:column-reverse; }
@@ -126,14 +126,14 @@ const sliders = {};
 for (const j of names.map(n => ROBOT.joints.find(x => x.name === n))) {
   const lo = Math.ceil(j.lower / DEG), hi = Math.floor(j.upper / DEG);
   const div = document.createElement("div"); div.className = "slider";
-  div.innerHTML = `<label><span>${LABEL[j.name]}</span><output>0</output></label><input type="range" min="${lo}" max="${hi}" value="0" step="1">`;
+  div.innerHTML = `<label>${LABEL[j.name]}</label><input type="range" min="${lo}" max="${hi}" value="0" step="1"><output>0°</output>`;
   const input = div.querySelector("input"), out = div.querySelector("output");
-  input.addEventListener("input", () => { goal[j.name] = cur[j.name] = +input.value; out.textContent = input.value; apply(j.name); });
+  input.addEventListener("input", () => { goal[j.name] = cur[j.name] = +input.value; out.textContent = input.value + "°"; apply(j.name); });
   document.getElementById("sliders").appendChild(div);
   sliders[j.name] = { input, out };
 }
 function apply(n) { const jr = jointRot[n]; jr.node.rotationQuaternion = toBQ(qaxis(jr.axis, cur[n] * DEG)); }
-function show(n) { sliders[n].input.value = Math.round(cur[n]); sliders[n].out.textContent = Math.round(cur[n]); }
+function show(n) { sliders[n].input.value = Math.round(cur[n]); sliders[n].out.textContent = Math.round(cur[n]) + "°"; }
 
 // degrees: pan, lift, elbow, wrist flex, wrist roll, gripper
 const POSES = { 0: [0, 0, 0, 0, 0, 0], 1: [0, -100, 97, 65, 0, 0], 2: [0, -25, 35, 0, 0, 40], 3: [-40, -30, 50, 20, 0, 60] };
