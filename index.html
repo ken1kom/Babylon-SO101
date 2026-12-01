@@ -20,8 +20,7 @@
   #cube div { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:600; letter-spacing:.03em;
     background:var(--btn); color:var(--btn-fg); border:1px solid var(--fg); opacity:.93; backface-visibility:hidden; cursor:pointer; }
   #cube div:hover { background:var(--accent); color:#fff; }
-  #views { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; width:100%; }
-  #views button { padding:5px 0; font-size:11px; }
+
   .row { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
   .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:24px 0 18px; }
   button { background:var(--btn); color:var(--btn-fg); border:0; border-radius:4px; padding:10px 8px; font:inherit; font-size:13px; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.3); }
@@ -69,9 +68,7 @@
     <div data-v="left" style="transform:rotateY(180deg) translateZ(28px)">LEFT</div>
     <div data-v="top" style="transform:rotateX(90deg) translateZ(28px)">TOP</div>
     <div data-v="bottom" style="transform:rotateX(-90deg) translateZ(28px)">BOTTOM</div>
-  </div></div>
-  <div id="views"><button data-v="front">Front</button><button data-v="top">Top</button><button data-v="right">Right</button>
-    <button data-v="back">Back</button><button data-v="bottom">Bottom</button><button data-v="left">Left</button><button data-v="home" style="grid-column:1/4">Home view</button></div></div>
+  </div></div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js"></script>

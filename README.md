@@ -5,7 +5,7 @@ A Babylon.js page that shows the SO-101 follower arm in 3D and moves it with sli
 - Left: dark-mode switch (dark by default), POSE 1 / 2 / 3 / RESET, gripper switch, one slider per joint (degrees, limits from the URDF).
 - Right: the arm. Drag to rotate, wheel to zoom.
 - RESET returns the pose and the camera view. Dark mode is the default. Body color: box + hue slider under the sliders.
-- Top right: a view cube that follows the camera (click a face to snap) and buttons Front / Top / Right / Back / Bottom / Left / Home view. Front = +X of the URDF, Left = the robot's left (+Y of the URDF).
+- Top right: a view cube that follows the camera (click a face to snap) (no extra buttons; RESET restores the view). Front = +X of the URDF, Left = the robot's left (+Y of the URDF).
 - Checks via the URL: `?pose=0..3`, `?g=deg` (gripper), `?cam=alpha,beta,radius,tx,ty,tz`, `?click=0..3` (press a button), `?v=front|back|left|right|top|bottom|home` (snap view), `?hsv=h,s,v` (body color), `?dump` (writes gripper_link position and camera into the page).
 
 ## Files
