@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,7 +38,7 @@
 </head>
 <body>
 <div id="panel">
-  <div class="row"><label class="switch"><input type="checkbox" id="dark"><span></span></label><span>Dark mode</span></div>
+  <div class="row"><label class="switch"><input type="checkbox" id="dark" checked><span></span></label><span>Dark mode</span></div>
   <div class="btns">
     <button data-pose="1">POSE 1</button><button data-pose="2">POSE 2</button>
     <button data-pose="3">POSE 3</button><button data-pose="0">RESET</button>
@@ -67,7 +67,7 @@ const canvas = document.getElementById("c");
 const engine = new BABYLON.Engine(canvas, true);
 const scene = new BABYLON.Scene(engine);
 scene.useRightHandedSystem = true;
-const camera = new BABYLON.ArcRotateCamera("cam", 0.9, 1.15, 0.75, new BABYLON.Vector3(0.1, 0.15, 0), scene);
+const camera = new BABYLON.ArcRotateCamera("cam", 0.698, 1.133, 0.75, new BABYLON.Vector3(0.1, 0.15, 0), scene);
 camera.attachControl(canvas, true);
 camera.lowerRadiusLimit = 0.25; camera.upperRadiusLimit = 2.5; camera.wheelPrecision = 400; camera.minZ = 0.01;
 new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2, 1, 0.3), scene).intensity = 0.9;
@@ -76,7 +76,8 @@ const sun = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.5, -1, -0.6
 const world = new BABYLON.TransformNode("world", scene);   // URDF is Z-up; Babylon scene is Y-up
 world.rotationQuaternion = toBQ(qaxis([1, 0, 0], -Math.PI / 2));
 const mat = (name, hex) => { const m = new BABYLON.StandardMaterial(name, scene); m.diffuseColor = BABYLON.Color3.FromHexString(hex); m.specularColor = new BABYLON.Color3(.25, .25, .25); m.backFaceCulling = false; return m; };
-const MAT = { body: mat("body", "#f2f2f2"), motor: mat("motor", "#3a3d40"), jaw: mat("jaw", "#3fa34d") };
+// same colors as the MuJoCo model (so101_new_calib.xml): parts rgba 1 .82 .12, STS3215 motors 0.1 gray
+const MAT = { body: mat("body", "#ffd11f"), motor: mat("motor", "#1a1a1a") }; MAT.jaw = MAT.body;
 
 const linkNode = {}, jointRot = {};
 for (const name of Object.keys(ROBOT.links)) linkNode[name] = new BABYLON.TransformNode(name, scene);
@@ -93,6 +94,15 @@ for (const j of ROBOT.joints) {
 }
 
 // ---- load the STL files ----
+// Babylon's STL loader swaps Y and Z (file (x,y,z) -> mesh (x,z,y)), which also mirrors the part. Swap back so the
+// vertices are exactly the file's (URDF) coordinates.
+function unswapYZ(mesh) {
+  const K = BABYLON.VertexBuffer, pos = mesh.getVerticesData(K.PositionKind), nor = mesh.getVerticesData(K.NormalKind);
+  for (const a of [pos, nor]) if (a) for (let i = 0; i < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; }
+  mesh.setVerticesData(K.PositionKind, pos); if (nor) mesh.setVerticesData(K.NormalKind, nor);
+  const idx = mesh.getIndices(); for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+  mesh.setIndices(idx);
+}
 const loads = [];
 for (const [link, visuals] of Object.entries(ROBOT.links)) {
   for (const v of visuals) {
@@ -102,7 +112,7 @@ for (const [link, visuals] of Object.entries(ROBOT.links)) {
       holder.position = new BABYLON.Vector3(...v.xyz);
       holder.rotationQuaternion = toBQ(rpyQ(v.rpy));
       const kind = v.mesh.includes("sts3215") ? "motor" : (v.mesh.includes("moving_jaw") ? "jaw" : "body");
-      for (const m of res.meshes) { m.parent = holder; m.material = MAT[kind]; }
+      for (const m of res.meshes) { if (m.getTotalVertices() > 0) unswapYZ(m); m.parent = holder; m.material = MAT[kind]; }
     }));
   }
 }
@@ -134,7 +144,7 @@ document.getElementById("dark").addEventListener("change", e => {
   document.documentElement.dataset.theme = e.target.checked ? "dark" : "light";
   scene.clearColor = BABYLON.Color4.FromHexString(e.target.checked ? "#1d2023ff" : "#ffffffff");
 });
-scene.clearColor = BABYLON.Color4.FromHexString("#ffffffff");
+scene.clearColor = BABYLON.Color4.FromHexString("#1d2023ff");   // dark is the default
 
 scene.onBeforeRenderObservable.add(() => {              // ease toward the goal
   for (const n of names) {
